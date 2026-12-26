@@ -1,0 +1,75 @@
+:root { color-scheme: dark; --fundo: #06123a; --azul: #0b2a7a; --claro: #5cc0ff; --texto: #fff; --suave: #b9cdf5; --lado: max(16px, env(safe-area-inset-left)); --pe: calc(64px + env(safe-area-inset-bottom)); }
+* { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html { background: var(--fundo); -webkit-text-size-adjust: 100%; }
+body { margin: 0; min-height: 100dvh; background: linear-gradient(var(--fundo), #0b2a7a) fixed; color: var(--texto); font: 16px/1.45 ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif; padding-bottom: calc(var(--pe) + 16px); overflow-x: clip; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+body.palco { overflow: hidden; }
+button { font: inherit; font-weight: 700; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
+:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+h1, h2, p { margin: 0; }
+img { display: block; max-width: 100%; }
+
+header { position: absolute; z-index: 2; top: calc(env(safe-area-inset-top) + 8px); left: var(--lado); pointer-events: none; }
+header img { width: 132px; height: auto; filter: drop-shadow(0 2px 6px #06123acc); }
+
+.destaque { position: relative; display: grid; align-content: end; min-height: min(118vw, 66dvh); padding: 90px var(--lado) 20px; isolation: isolate; }
+.destaque img { position: absolute; z-index: -2; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.destaque::after { content: ""; position: absolute; z-index: -1; inset: 0; background: linear-gradient(#06123ab0, #06123a00 32%, #06123a00 42%, #06123ae6 78%, var(--fundo)); }
+.destaque h1 { font-size: 34px; line-height: 1.05; text-wrap: balance; }
+.destaque p { margin-top: 8px; max-width: 34em; color: #e2ecff; }
+.acoes { display: flex; gap: 10px; margin-top: 16px; }
+.acoes button, #instalar-sim { min-height: 48px; padding: 0 22px; border-radius: 12px; background: var(--claro); color: #04102f; }
+.acoes button + button { background: #1d4da8; color: #fff; }
+
+h2 { padding: 22px var(--lado) 12px; font-size: 21px; line-height: 1.2; }
+h2 small { margin-left: 8px; font-size: 14px; font-weight: 500; color: var(--suave); }
+.grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 156px), 1fr)); gap: 18px 12px; align-items: start; padding: 0 var(--lado); }
+.fila { display: flex; gap: 12px; padding: 0 var(--lado) 4px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding: var(--lado); }
+.fila .cartao { flex: 0 0 168px; scroll-snap-align: start; }
+.cartao { display: block; width: 100%; text-align: left; line-height: 1.25; }
+.cartao img { width: 100%; height: auto; aspect-ratio: 16/9; object-fit: cover; border-radius: 12px; background: #12348c; margin-bottom: 7px; transition: transform .15s; }
+.cartao:active img { transform: scale(.96); }
+.cartao small { display: block; margin-top: 2px; font-weight: 500; font-size: 14px; color: var(--suave); }
+.recado { padding: 40px var(--lado); color: var(--suave); }
+
+#jogos { padding-top: calc(env(safe-area-inset-top) + 68px); }
+
+nav { position: fixed; z-index: 5; inset: auto 0 0; display: flex; justify-content: center; height: var(--pe); padding-bottom: env(safe-area-inset-bottom); background: #071746f2; box-shadow: 0 -1px #ffffff1f; }
+nav button { flex: 0 1 180px; display: grid; justify-items: center; align-content: center; gap: 2px; font-size: 13px; color: #93abdf; }
+nav button[aria-pressed=true] { color: #fff; }
+nav svg { width: 27px; height: 27px; fill: currentColor; }
+nav button[aria-pressed=true] svg { fill: var(--claro); }
+
+#instalar { position: fixed; z-index: 6; left: 12px; right: 12px; bottom: calc(var(--pe) + 10px); max-width: 520px; margin: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 16px; background: #fff; color: #0a1a4a; box-shadow: 0 8px 30px #0008; }
+#instalar p { flex: 1 1 130px; font-size: 15px; }
+#instalar button { min-height: 44px; } #instalar #instalar-sim { padding: 0 14px; }
+#instalar-nao { padding: 0 4px; font-size: 14px; color: #31508f; }
+
+/* palco: vídeo e jogos, sempre deitado; com o celular em pé, a tela gira sozinha */
+#palco { position: fixed; z-index: 10; top: 0; left: 0; width: 100vw; height: 100dvh; background: #000 center/cover; overflow: hidden; touch-action: none; }
+#palco.girado { width: 100dvh; height: 100vw; transform-origin: 0 0; transform: translateX(100vw) rotate(90deg); }
+#video, #tela { position: absolute; inset: 0; width: 100%; height: 100%; }
+#video { object-fit: contain; }
+#tela { touch-action: none; }
+#aviso { position: absolute; inset: auto 0 50%; text-align: center; font-weight: 700; font-size: 18px; text-shadow: 0 2px 8px #000; pointer-events: none; }
+#controles { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 14px 40px 18px; background: linear-gradient(#0009, #0000 35%, #0000 60%, #0009); transition: opacity .25s; }
+#controles.some { opacity: 0; pointer-events: none; }
+#controles button, #sair { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: #06123a99; }
+#palco svg { width: 30px; height: 30px; fill: currentColor; }
+#controles .cima, #controles .meio { display: flex; align-items: center; gap: 14px; }
+#controles .cima b { flex: 1; font-size: 20px; text-shadow: 0 1px 6px #000; }
+#controles .meio { justify-content: center; gap: 34px; }
+#controles .grande { width: 84px; height: 84px; background: var(--claro); color: #04102f; }
+#controles .grande svg { width: 46px; height: 46px; }
+#controles [aria-pressed=true] { background: var(--claro); color: #04102f; }
+#barra { width: 100%; height: 32px; margin: 0; accent-color: var(--claro); }
+#sair { position: absolute; top: 12px; left: 16px; }
+
+@media (min-width: 700px) {
+  .destaque { min-height: 62dvh; padding-right: 40vw; }
+  .destaque h1 { font-size: 48px; }
+  header img { width: 170px; }
+  .grade { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+  .fila .cartao { flex-basis: 220px; }
+}
+@media (prefers-reduced-motion: reduce) { .cartao img, #controles { transition: none; } }

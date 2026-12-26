@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>As Aventuras de Kaleo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Desenhos curtos e joguinhos do Kaleo e da sua turma.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#06123a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Kaleo">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icones/192.png">
+<link rel="apple-touch-icon" href="icones/180.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header><img src="icones/logo.png" alt="As Aventuras de Kaleo" width="600" height="240"></header>
+<main>
+  <section id="episodios"></section>
+  <section id="jogos" hidden></section>
+</main>
+<aside id="instalar" hidden><p></p><button id="instalar-sim">Instalar</button><button id="instalar-nao" aria-label="Fechar aviso">Agora não</button></aside>
+<nav aria-label="Partes do app">
+  <button id="aba-episodios" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM10 9v6l5-3z" fill-rule="evenodd"/></svg>Episódios</button>
+  <button id="aba-jogos" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10a5 5 0 0 1 4.900 6l-.7 3.500a2.600 2.600 0 0 1-4.500 1.200L15 16H9l-1.700 1.700a2.600 2.600 0 0 1-4.500-1.200L2.100 13A5 5 0 0 1 7 7zm0 2.500V11H5.500v1.500H7V14h1.500v-1.500H10V11H8.500V9.500zM16 10a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm2 2a1 1 0 1 0 0 2 1 1 0 0 0 0-2z" fill-rule="evenodd"/></svg>Jogos</button>
+</nav>
+
+<div id="palco" hidden>
+  <video id="video" playsinline preload="auto"></video>
+  <canvas id="tela"></canvas>
+  <p id="aviso" role="status"></p>
+  <div id="controles">
+    <div class="cima"><button data-a="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button><b id="nome"></b><button data-a="repetir" aria-label="Repetir este episódio" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M5 11V9a3 3 0 0 1 3-3h10m-3-3 3 3-3 3M19 13v2a3 3 0 0 1-3 3H6m3 3-3-3 3-3" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+    <div class="meio"><button data-a="anterior" aria-label="Episódio anterior"><svg viewBox="0 0 24 24"><path d="M6 5h2.500v14H6zM19 5v14L9.500 12z"/></svg></button><button data-a="tocar" class="grande" aria-label="Pausar"><svg viewBox="0 0 24 24"><path id="tocando" d="M7 5h3.500v14H7zM13.500 5H17v14h-3.500z"/></svg></button><button data-a="proximo" aria-label="Próximo episódio"><svg viewBox="0 0 24 24"><path d="M15.500 5H18v14h-2.500zM5 5v14l9.500-7z"/></svg></button></div>
+    <input id="barra" type="range" min="0" max="1000" value="0" aria-label="Posição no episódio">
+  </div>
+  <button id="sair" aria-label="Sair do jogo"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
