@@ -29,8 +29,9 @@ pre { margin: 16px 0; padding: 12px; border-radius: 12px; background: #0b2a7a; f
 const $ = id => document.getElementById(id), espera = ms => new Promise(r => setTimeout(r, ms));
 let t0 = 0; const nota = s => { $('saida').textContent += (t0 ? ((performance.now() - t0) / 1000).toFixed(1) + 's ' : '') + s + '\n'; };
 const comLimite = (p, ms, nome) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(nome + ' não respondeu')), ms))]);
+try { const l = JSON.parse(localStorage.getItem('kaleo.escutas') || '[]'); if (l.length) nota('ÚLTIMAS ESCUTAS NO JOGO\n' + l.join('\n')); } catch { }
 $('ir').onclick = async () => {
-  $('ir').disabled = true; $('saida').textContent = ''; t0 = 0; const C = window.AudioContext || window.webkitAudioContext, ctx = new C(); ctx.resume();
+  $('ir').disabled = true; $('saida').textContent += '\n'; t0 = 0; const C = window.AudioContext || window.webkitAudioContext, ctx = new C(); ctx.resume();
   nota('versão: ' + ((await caches?.keys?.().catch(() => [])) || []).join(', '));
   nota('aberto: ' + (navigator.standalone || matchMedia('(display-mode: standalone)').matches ? 'app instalado' : 'navegador'));
   nota('aparelho: ' + navigator.userAgent);

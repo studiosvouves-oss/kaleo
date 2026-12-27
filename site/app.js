@@ -150,44 +150,66 @@ async function porPalavra(captando, serve, fim) {
   };
   f.onerror = e => parar(e.error); f.onend = () => { solto(); parar(); };
   try { f.start(); } catch { solto(); parar('start'); }
-}// O microfone direto abre uma vez e fica aberto até sair do jogo: reabrir a cada palavra deixava o iPhone lento e surdo.
-// Enquanto está aberto não há música, e o jogo já conhece o barulho da sala antes de a criança falar.
-let mic = null, abertas = 0;
+}// O microfone direto abre uma vez e fica aberto até sair do jogo, sem música. Ele tem um AudioContext só dele, criado depois
+// de o microfone abrir: no iPhone, dividindo o contexto dos efeitos, ouvia a 1ª palavra e ficava surdo até recarregar a página.
+let mic = null, abertas = 0, motores = 0;
 const AUDIO = { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } };
-function fecharMic() { if (!mic) return; const m = mic; mic = null; clearInterval(m.tique); try { m.fonte.disconnect(); m.mudo.disconnect(); } catch { } m.fluxo.getTracks().forEach(t => t.stop()); sessao('auto'); }
-async function abrirMic(ainda) {
-  if (mic && mic.trilha.readyState === 'live' && !mic.trilha.muted && ctx.state === 'running') return mic;
-  fecharMic(); sessao('play-and-record');
-  const abrir = () => navigator.mediaDevices.getUserMedia(AUDIO);
-  const fluxo = await abrir().catch(async e => { if (e.name === 'NotAllowedError') throw e; await new Promise(r => setTimeout(r, 700)); return abrir(); });
-  if (!ainda()) { fluxo.getTracks().forEach(t => t.stop()); return null; }
-  await Promise.race([ctx.resume(), new Promise(r => setTimeout(r, 800))]);
-  if (!ainda()) { fluxo.getTracks().forEach(t => t.stop()); return null; }
-  const a = ctx.createAnalyser(), mudo = ctx.createGain(), fonte = ctx.createMediaStreamSource(fluxo), onda = new Float32Array(2048), sala = []; a.fftSize = 2048; mudo.gain.value = 0;
-  fonte.connect(a); a.connect(mudo).connect(ctx.destination);       // o Safari só mede o que está ligado na saída
-  const m = mic = { fluxo, fonte, mudo, trilha: fluxo.getAudioTracks()[0], ouvinte: null, tique: 0 }; abertas++;
+const diario = linha => { const l = guarda.ler('escutas', []); l.push(new Date().toTimeString().slice(0, 8) + ' ' + linha); guarda.por('escutas', l.slice(-12)); };     // aparece em microfone.html
+const desligar = m => { clearInterval(m.tique); try { m.fonte.disconnect(); } catch { } m.ctx.close().catch(() => { }); };
+function fecharMic() { if (!mic) return; const m = mic; mic = null; desligar(m); m.fluxo.getTracks().forEach(t => t.stop()); sessao('auto'); }
+/** Liga um medidor novo no microfone aberto. */
+async function ligarMotor(fluxo) {
+  const c = new (window.AudioContext || window.webkitAudioContext)(); motores++;
+  await Promise.race([c.resume(), new Promise(r => setTimeout(r, 600))]);
+  const a = c.createAnalyser(), mudo = c.createGain(), fonte = c.createMediaStreamSource(fluxo), onda = new Float32Array(2048), sala = []; a.fftSize = 2048; mudo.gain.value = 0;
+  fonte.connect(a); a.connect(mudo).connect(c.destination);       // o Safari só mede o que está ligado na saída
+  const m = { fluxo, fonte, ctx: c, trilha: fluxo.getAudioTracks()[0], ouvinte: null, surdo: 0, tique: 0 }; let antes = -1;
   m.tique = setInterval(() => {
     a.getFloatTimeDomainData(onda); let s = 0; for (const v of onda) s += v * v; const forca = Math.sqrt(s / 2048);
+    m.surdo = forca === 0 || c.currentTime === antes || c.state !== 'running' ? m.surdo + 50 : 0; antes = c.currentTime;       // microfone de verdade nunca dá zero redondo
     if (forca > 0) { sala.push(forca); if (sala.length > 60) sala.shift(); }
-    const piso = sala.length ? [...sala].sort((p, q) => p - q)[Math.floor(sala.length * .15)] : 0;       // o silêncio dos últimos 3 s
-    m.ouvinte?.(forca, Math.min(.03, Math.max(.006, piso * 2.5)));
+    const piso = sala.length > 8 ? [...sala].sort((p, q) => p - q)[Math.floor(sala.length * .15)] : .004;       // o silêncio dos últimos 3 s
+    m.ouvinte?.(forca, Math.min(.03, Math.max(.006, piso * 2.5)), m.surdo);
   }, 50);
   return m;
 }
+async function abrirMic(ainda) {
+  if (mic && mic.trilha.readyState === 'live' && !mic.trilha.muted && mic.surdo < 500) return mic;
+  fecharMic(); sessao('play-and-record');
+  const abrir = () => navigator.mediaDevices.getUserMedia(AUDIO);
+  const fluxo = await abrir().catch(async e => { if (e.name === 'NotAllowedError') throw e; await new Promise(r => setTimeout(r, 700)); return abrir(); });
+  abertas++; const m = ainda() ? await ligarMotor(fluxo) : null;
+  if (!ainda()) { if (m) desligar(m); fluxo.getTracks().forEach(t => t.stop()); return null; }
+  return mic = m;
+}
 async function porVolume(captando, fim) {
-  let acabou = false; const parar = frases => { if (acabou) return; acabou = true; clearTimeout(preso); if (mic) mic.ouvinte = null; fim(frases); };
-  const preso = setTimeout(() => { semMicrofone = true; parar(null); }, 12000);
-  escuta = { abort: () => parar(null) };
-  let m; try { m = await abrirMic(() => !acabou); } catch { semMicrofone = true; return parar(null); }
-  if (!m || acabou) return; clearTimeout(preso); captando();
-  let tempo = 0, falou = 0, quieto = 0;
-  m.ouvinte = (forca, limiar) => {
-    tempo += 50; ouvido.nivel = Math.min(1, forca / limiar * .25);
+  const conta = { max: 0, consertos: 0 }; let acabou = false, tempo = 0, falou = 0, quieto = 0, consertando = false;
+  const parar = (frases, porque) => {
+    if (acabou) return; acabou = true; clearTimeout(preso); if (mic) mic.ouvinte = null;
+    diario(`${porque}, ${(tempo / 1000).toFixed(1)}s, máx ${conta.max.toFixed(4)}, consertos ${conta.consertos}, motor ${mic ? mic.ctx.state + ' ' + mic.ctx.sampleRate : 'fechado'}`); fim(frases);
+  };
+  const preso = setTimeout(() => { semMicrofone = true; parar(null, 'PRESO'); }, 12000);
+  escuta = { abort: () => parar(null, 'toque ou saída') };
+  try { if (!await abrirMic(() => !acabou)) return; } catch (e) { semMicrofone = true; return parar(null, 'ERRO ' + e.name); }
+  if (acabou) return; clearTimeout(preso); captando();
+  const ouvinte = (forca, limiar, surdo) => {
+    tempo += 50; conta.max = Math.max(conta.max, forca); ouvido.nivel = Math.min(1, forca / limiar * .25);
     if (tempo <= 100) return;             // o barulhinho do dedo na tela não conta
     if (forca > limiar) { falou += 50; quieto = 0; } else quieto += 50;
-    if (falou >= 700 || (falou >= 150 && quieto >= 250)) parar(true); else if (quieto >= 1000) falou = 0;
-    if (tempo > 8000) parar(null);
+    if (falou >= 700 || (falou >= 150 && quieto >= 250)) return parar(true, 'ouviu'); if (quieto >= 1000) falou = 0;
+    if (tempo > 9000) return parar(null, 'NÃO OUVIU');
+    // surdo de vez, ou tempo demais sem nada: troca o motor; se não bastar, reabre o microfone
+    if ((surdo >= 500 && conta.consertos < 3) || (!falou && tempo >= [2500, 5000][conta.consertos])) consertar(conta.consertos++ > 0);
   };
+  const consertar = async tudo => {
+    if (consertando) return; consertando = true; const velho = mic;
+    try {
+      if (tudo) { fecharMic(); await abrirMic(() => !acabou); }
+      else { const novo = await ligarMotor(velho.fluxo); if (acabou || mic !== velho) desligar(novo); else { desligar(velho); mic = novo; } }
+    } catch (e) { return parar(null, 'ERRO no conserto ' + e.name); }
+    consertando = false; if (!acabou && mic) mic.ouvinte = ouvinte;
+  };
+  mic.ouvinte = ouvinte;
 }
 // ---------- jogos ----------
 let jogo = null, quadro = 0, medidas = null; const figuras = {};
@@ -247,4 +269,4 @@ if (history.state?.palco) history.replaceState(null, '');
 fetch('dados.json', { cache: 'no-cache' }).then(r => r.json()).then(d => { eps = d.episodios; trailer = d.trailer; }).catch(() => { }).then(() => { if (!modo) mostrarEpisodios(); });
 if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if (!modo) location.reload(); }, { once: true });     // versão nova entra na hora
 navigator.serviceWorker?.register('sw.js').catch(e => console.warn('sw', e.message));
-if (['localhost', '127.0.0.1'].includes(location.hostname)) window.teste = { g, criar, LISTA, get jogo() { return jogo; }, semVoz: v => { semMicrofone = v; }, get voz() { return { semMicrofone, falaRuim, falaBoa, abertas, aberto: !!mic }; } };
+if (['localhost', '127.0.0.1'].includes(location.hostname)) window.teste = { g, criar, LISTA, get jogo() { return jogo; }, semVoz: v => { semMicrofone = v; }, get voz() { return { semMicrofone, falaRuim, falaBoa, abertas, motores, aberto: !!mic }; } };
