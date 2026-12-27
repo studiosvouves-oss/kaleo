@@ -34,8 +34,6 @@ h2 small { margin-left: 8px; font-size: 14px; font-weight: 500; color: var(--sua
 
 #jogos { padding-top: calc(env(safe-area-inset-top) + 68px); }
 
-.teste { display: inline-block; margin: 20px var(--lado); padding: 12px 0; color: var(--suave); font-size: 15px; }
-
 nav { position: fixed; z-index: 5; inset: auto 0 0; display: flex; justify-content: center; height: var(--pe); padding-bottom: env(safe-area-inset-bottom); background: #071746f2; box-shadow: 0 -1px #ffffff1f; }
 nav button { flex: 0 1 180px; display: grid; justify-items: center; align-content: center; gap: 2px; font-size: 13px; color: #93abdf; }
 nav button[aria-pressed=true] { color: #fff; }

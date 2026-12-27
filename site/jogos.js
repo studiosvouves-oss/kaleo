@@ -10,7 +10,7 @@ const sorteio = (l, n) => { l = [...l]; for (let i = l.length - 1; i > 0; i--) {
 export const LISTA = [
   { id: 'baloes', nome: 'Estoura Balão', ensina: 'Contar de 1 a 5' }, { id: 'sombra', nome: 'De Quem é a Sombra?', ensina: 'Formas' },
   { id: 'meias', nome: 'O Par da Meia', ensina: 'Cores' }, { id: 'esconde', nome: 'Esconde-Esconde', ensina: 'Atenção e memória' },
-  { id: 'banda', nome: 'A Banda', ensina: 'Música e ritmo' }, { id: 'palavras', nome: 'Fala, Kaleo!', ensina: 'Falar palavras' }];
+  { id: 'banda', nome: 'A Banda', ensina: 'Música e ritmo' }, { id: 'quebra', nome: 'Quebra-Cabeça', ensina: 'Montar e encaixar' }];
 
 class Jogo {
   musica = 'tema';
@@ -23,6 +23,8 @@ class Jogo {
     if (this.festa) { if (this.t - this.festaEm > 2.5) this.comecar(); else this.confete(3); return; }
     if (!this.ocupado) this.tocar(x, y);
   }
+  mover() { }
+  soltar() { }
   passar(dt) {
     this.t += dt; this.tr += dt; this.parado += dt;
     for (const d of [...this.agenda]) if (this.t >= d.em && this.agenda.includes(d)) { this.agenda.splice(this.agenda.indexOf(d), 1); d.faz(); }
@@ -204,42 +206,71 @@ class Banda extends Jogo {
   }
 }
 
-/** Falar palavras: verde se acertou, vermelha se entendeu outra coisa; a terceira tentativa sempre vale. Sem microfone, vira "fala e toca". */
-class Palavras extends Jogo {
-  static P = [['pretinho_frente', 'cachorro', 'cachorr', 'cao', 'caozinho', 'au au', 'auau', 'pretinho', 'doguinho'], ['daphne_frente', 'gato', 'gata', 'gatinh', 'miau', 'daphne', 'dafne'], ['geraldo_frente', 'coelho', 'coelhinh', 'geraldo'],
-    ['sapo', 'sapo', 'sapinho'], ['bola', 'bola', 'futebol'], ['sol', 'sol'], ['flor', 'flor'], ['meia_vermelho', 'meia'], ['balao_vermelho', 'balao', 'bexiga', 'baloes'], ['estrela', 'estrela']];
-  static vale(p, frases) { return frases.some(f => { const s = ' ' + f.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]+/g, ' ') + ' '; return p.slice(1).some(q => s.includes(' ' + q)); }); }
-  fundo = 'ceu'; desenhos = ['microfone', 'muitobem', ...Palavras.P.flatMap(p => [p[0], 'p_' + p[1], 'p_' + p[1] + '_certo', 'p_' + p[1] + '_errado'])];
-  constructor(som, ouvido) { super(som); this.ouvido = ouvido; }
-  montar() { if (!this.rodada) { this.ordem = sorteio(Palavras.P, 10); this.vez = 0; } else this.vez++; this.trocar(); }
-  trocar() { this.p = this.ordem[(this.vez + 10) % 10]; this.foi = 0; this.nada = this.errou = -9; this.erros = 0; this.tr = 0; }
-  toque(x, y) {      // microfone preso ou surdo: depois de 4 s, tocar de novo já vale
-    if (!this.festa && this.ouvindo && !this.foi && this.t - this.pediu > 4) { this.ouviu([this.p[1]]); return this.ouvido.desistir(!this.captando); }
-    super.toque(x, y);
+/** Quebra-cabeça com as cenas dos episódios: arrastar a peça até o lugar. Também dá para tocar na peça e depois no lugar. */
+class Quebra extends Jogo {
+  static F = [[2, 1], [3, 1], [2, 2], [2, 2], [2, 2]];
+  static CENAS = ['01', '02', '07', '08', '09', '10', '11', '13', '14', '17', '19', '21', '22'];      // cenas em que toda peça tem algum desenho
+  static Q = { x: 56, y: 150, w: 768, h: 432 };
+  fundo = 'ceu'; desenhos = []; leva = -5; pega = -1; arrasta = false;
+  extras = sorteio(Quebra.CENAS, 10).map(n => `capas/${n}.jpg`);
+  comecar() { this.leva = (this.leva + 5) % 10; super.comecar(); }
+  montar() {
+    const [c, l] = Quebra.F[this.rodada], n = c * l, col = n === 2 ? 1 : 2, lin = Math.ceil(n / col), lugar = sorteio([...Array(n).keys()], n), q = Quebra.Q;
+    this.c = c; this.l = l; this.cena_ = this.extras[this.leva + this.rodada]; this.pw = q.w / c; this.ph = q.h / l; this.pega = -1; this.arrasta = false; this.pronto = 0;
+    this.menor = Math.min(1, .88 * 392 / col / this.pw, .88 * 500 / lin / this.ph);
+    this.p = lugar.map((v, i) => { const x = 860 + 392 / col * (v % col + .5), y = 116 + 500 / lin * (Math.floor(v / col) + .5); return { c: i % c, l: Math.floor(i / c), bx: x, by: y, x, y: y + 40, k: .1, dentro: false }; });
   }
-  tocar(x) {
-    if (x < 230 || x > 1050) { this.vez = (this.vez + (x > 640 ? 1 : 9)) % 10; this.som('move'); return this.trocar(); }
-    if (!this.ouvido.tem()) return this.ouviu([this.p[1]]);
-    this.ocupado = true; this.captando = false; this.ouvindo = true; this.pediu = this.t; this.errou = -9; const p = this.p;
-    this.ouvido.ouvir(() => { this.captando = true; }, frases => { if (this.p === p && !this.foi && !this.festa) this.ouviu(frases === true ? [p[1]] : frases); }, l => Palavras.vale(p, l));
+  casa(p) { return [Quebra.Q.x + (p.c + .5) * this.pw, Quebra.Q.y + (p.l + .5) * this.ph]; }
+  noQuadro(x, y) { const q = Quebra.Q; return x > q.x - 30 && x < q.x + q.w + 20 && y > q.y - 30 && y < q.y + q.h + 30; }
+  tocar(x, y) {
+    if (this.pega >= 0 && this.noQuadro(x, y)) return this.colocar(x, y);
+    const i = this.perto(x, y, this.p.map(p => !p.dentro && [p.bx, p.by]), 170); if (i < 0) return;
+    this.pega = i; this.arrasta = true; this.de = [x, y]; this.andou = false; this.som('move');
   }
-  ouviu(frases) {
-    this.parado = 0; this.ouvindo = false;
-    if (!frases || !frases.length) { this.ocupado = false; this.nada = this.t; return this.som('nao'); }
-    this.acerto = Palavras.vale(this.p, frases);
-    if (!this.acerto && ++this.erros < 3) { this.errou = this.t; this.ocupado = true; this.som('nao'); return this.depois(1.3, () => { this.ocupado = false; }); }
-    this.foi = this.t; this.som('pula'); this.depois(.35, () => { this.som(this.acerto ? 'achei' : 'certo'); this.coracoes(640, 260, this.acerto ? 9 : 4); }); this.acertou(4.2);
+  mover(x, y) {
+    if (!this.arrasta) return; this.parado = 0;
+    if (Math.hypot(x - this.de[0], y - this.de[1]) > 24) this.andou = true;
+    if (this.andou) { const p = this.p[this.pega]; p.x = x; p.y = y; }
+  }
+  soltar() { if (!this.arrasta) return; this.arrasta = false; const p = this.p[this.pega]; if (this.andou) this.colocar(p.x, p.y); }      // sem arrastar, a peça fica escolhida
+  serve(p, x, y) { const [cx, cy] = this.casa(p); return abs(x - cx) < Math.max(100, this.pw * .55) && abs(y - cy) < Math.max(100, this.ph * .55); }
+  colocar(x, y) {
+    const p = this.p[this.pega]; this.pega = -1; this.arrasta = false;
+    if (!this.serve(p, x, y)) { if (this.noQuadro(x, y)) this.som('nao'); return; }
+    p.dentro = true; [p.x, p.y] = this.casa(p); p.k = 1.08; this.som('pop'); this.estilhacos(p.x, p.y, sorte(5), 8);
+    if (this.p.every(p => p.dentro)) { this.pronto = this.t; this.depois(.4, () => { this.som('certo'); this.coracoes(440, 200, 6); }); this.acertou(3.2); }
+  }
+  passar(dt) {
+    super.passar(dt); if (this.festa) return; const u = 1 - Math.exp(-dt * 13);
+    this.p.forEach((p, i) => {
+      const mao = this.arrasta && this.andou && i === this.pega, [x, y] = p.dentro ? this.casa(p) : [p.bx, p.by];
+      if (!mao) { p.x = mistura(p.x, x, u); p.y = mistura(p.y, y, u); }
+      p.k = mistura(p.k, p.dentro || mao ? 1 : this.menor * (i === this.pega ? 1.12 + .03 * sin(this.t * 8) : 1), u);
+    });
+  }
+  peca(g, p, x, y, k, alfa = 1, borda = 5) {
+    const w = this.pw * k, h = this.ph * k;
+    if (borda) g.ret(x - w / 2 - borda, y - h / 2 - borda, w + 2 * borda, h + 2 * borda, '#FFFFFF', alfa, 10);
+    g.parte(this.cena_, p.c / this.c, p.l / this.l, 1 / this.c, 1 / this.l, x - w / 2, y - h / 2, w, h, alfa);
   }
   cena(g) {
-    const t = this.t, [d, nome] = this.p, e = mola(this.tr / .4), u = this.foi ? t - this.foi : 0, k = 270 / g.alt(d) * e, errado = !this.foi && t - this.errou < 2.2, dx = 16 * treme((t - Math.max(this.nada, this.errou)) / .6);
-    g.img(d, 640 + dx - (d.startsWith('meia') ? 32 : 0), 510 - (this.foi ? 26 * abs(sin(u * 6)) : 6 * abs(sin(t * 2))), k, k);
-    const z = .8 * e * (this.foi ? 1 + .18 * sin(Math.PI * lim(u / .4)) : 1); g.img('p_' + nome + (this.foi ? '_certo' : errado ? '_errado' : ''), 640 + dx, 202, z, z);
-    if (this.foi) { if (this.acerto && u > .4) { const m = .8 * mola((u - .4) / .4); g.img('muitobem', 640, 668, m, m, 2 * sin(t * 3)); } return; }
-    if (!this.ocupado) for (const l of [-1, 1]) { const w = .85 + .05 * sin(t * 3); g.img('seta', 640 + l * 520, 400, w, w, -90 * l, .9); }
-    const abrindo = this.ocupado && !this.captando && !errado, fala = this.ocupado && this.captando && !errado, v = fala ? 1.12 + .03 * sin(t * 9) + .4 * (this.volume = mistura(this.volume || 0, this.ouvido.nivel || 0, .35)) : abrindo ? .9 : 1 + (this.parado > 5 ? .14 : .05) * sin(t * (this.parado > 5 ? 8 : 4));
-    g.circulo(640, 616, 78 * v, '#FFFFFF'); g.circulo(640, 616, 68 * v, fala ? '#F2603E' : abrindo ? '#9FB0C6' : '#3FA0E8'); g.img('microfone', 640, 616 + 50 * v, v, v, 0, abrindo ? .6 : 1);
+    const q = Quebra.Q, t = this.t, v = this.pronto ? t - this.pronto : 0, mao = this.pega >= 0 ? this.p[this.pega] : null;
+    g.ret(q.x - 14, q.y - 14, q.w + 28, q.h + 28, '#FFFFFF', 1, 22);
+    if (v > .35) {
+      const z = 1 + .025 * abs(sin(v * 5)); g.parte(this.cena_, 0, 0, 1, 1, q.x + q.w / 2 * (1 - z), q.y + q.h / 2 * (1 - z), q.w * z, q.h * z);
+      const e = mola((v - .35) / .4); return g.img('kaleo_feliz', 1056, 660 - 40 * abs(sin(v * 6)), 1.1 * e, 1.1 * e);
+    }
+    g.parte(this.cena_, 0, 0, 1, 1, q.x, q.y, q.w, q.h, .3);
+    for (let i = 1; i < this.c; i++) g.ret(q.x + i * this.pw - 2, q.y, 4, q.h, '#FFFFFF', .9); for (let i = 1; i < this.l; i++) g.ret(q.x, q.y + i * this.ph - 2, q.w, 4, '#FFFFFF', .9);
+    if (mao && this.arrasta && this.serve(mao, mao.x, mao.y)) { const [x, y] = this.casa(mao); g.ret(x - this.pw / 2, y - this.ph / 2, this.pw, this.ph, '#FFCB3D', .65); }
+    for (const p of this.p) if (p.dentro) this.peca(g, p, p.x, p.y, p.k, 1, 0);
+    g.ret(852, 108, 408, 516, '#FFFFFF', .45, 26);
+    for (const p of this.p) if (!p.dentro && p !== mao) this.peca(g, p, p.x, p.y, p.k);
+    if (mao) this.peca(g, mao, mao.x, mao.y, mao.k, 1, 8);
+    if (this.parado > 6 && !this.ocupado) {      // dica: a peça mostra o caminho
+      const p = mao || this.p.find(p => !p.dentro), f = (this.parado - 6) % 2.6, w = suave(f / 1.5), [x, y] = this.casa(p); this.peca(g, p, mistura(p.bx, x, w), mistura(p.by, y, w), mistura(this.menor, 1, w), .6 * Math.min(1, f * 4, (2.6 - f) * 3));
+    }
   }
 }
-
-const CLASSES = { baloes: Baloes, sombra: Sombra, meias: Meias, esconde: Esconde, banda: Banda, palavras: Palavras };
-export const criar = (id, som, ouvido) => new CLASSES[id](som, ouvido);
+const CLASSES = { baloes: Baloes, sombra: Sombra, meias: Meias, esconde: Esconde, banda: Banda, quebra: Quebra };
+export const criar = (id, som) => new CLASSES[id](som);

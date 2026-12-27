@@ -1,6 +1,6 @@
 // Guarda o app e os jogos no celular: abrem sem internet. Os vídeos nunca são guardados.
 const VERSAO = '__VERSAO__', CACHE = 'kaleo-' + VERSAO, dev = VERSAO.startsWith('__');
-const BASE = ['./', 'app.css', 'app.js', 'jogos.js', 'microfone.html', 'manifest.webmanifest', 'jogos/img.json', 'icones/logo.png', 'icones/192.png', ...['baloes', 'sombra', 'meias', 'esconde', 'banda', 'palavras'].map(n => `jogos/capas/${n}.jpg`), ...['ceu', 'muro', 'varal', 'quintal', 'palco'].map(n => `jogos/img/fundo_${n}.jpg`),
+const BASE = [...['01', '02', '07', '08', '09', '10', '11', '13', '14', '17', '19', '21', '22'].map(n => `capas/${n}.jpg`), './', 'app.css', 'app.js', 'jogos.js', 'manifest.webmanifest', 'jogos/img.json', 'icones/logo.png', 'icones/192.png', ...['baloes', 'sombra', 'meias', 'esconde', 'banda', 'quebra'].map(n => `jogos/capas/${n}.jpg`), ...['ceu', 'muro', 'varal', 'quintal', 'palco'].map(n => `jogos/img/fundo_${n}.jpg`),
   ...['move', 'pop', 'conta1', 'conta2', 'conta3', 'conta4', 'conta5', 'certo', 'nao', 'achei', 'pula', 'festa', 'xilo1', 'xilo2', 'xilo3', 'xilo4', 'xilo5', 'xilo6', 'tambor', 'latido', 'chocalho', 'sapo', 'base', 'tema'].map(n => `jogos/som/${n}.mp3`)];
 
 self.addEventListener('install', e => e.waitUntil((async () => {
