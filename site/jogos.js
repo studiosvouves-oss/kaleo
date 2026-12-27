@@ -217,7 +217,7 @@ class Palavras extends Jogo {
     if (x < 230 || x > 1050) { this.vez = (this.vez + (x > 640 ? 1 : 9)) % 10; this.som('move'); return this.trocar(); }
     if (!this.ouvido.tem()) return this.ouviu([this.p[1]]);
     this.ocupado = true; this.captando = false; this.errou = -9; const p = this.p;
-    this.ouvido.ouvir(() => { this.captando = true; }, frases => { if (this.p === p && !this.foi && !this.festa) this.ouviu(frases); });
+    this.ouvido.ouvir(() => { this.captando = true; }, frases => { if (this.p === p && !this.foi && !this.festa) this.ouviu(frases === true ? [p[1]] : frases); }, l => Palavras.vale(p, l));
   }
   ouviu(frases) {
     this.parado = 0;
@@ -232,7 +232,7 @@ class Palavras extends Jogo {
     const z = .8 * e * (this.foi ? 1 + .18 * sin(Math.PI * lim(u / .4)) : 1); g.img('p_' + nome + (this.foi ? '_certo' : errado ? '_errado' : ''), 640 + dx, 202, z, z);
     if (this.foi) { if (this.acerto && u > .4) { const m = .8 * mola((u - .4) / .4); g.img('muitobem', 640, 668, m, m, 2 * sin(t * 3)); } return; }
     if (!this.ocupado) for (const l of [-1, 1]) { const w = .85 + .05 * sin(t * 3); g.img('seta', 640 + l * 520, 400, w, w, -90 * l, .9); }
-    const abrindo = this.ocupado && !this.captando && !errado, fala = this.ocupado && this.captando && !errado, v = fala ? 1.15 + .07 * sin(t * 9) : abrindo ? .9 : 1 + (this.parado > 5 ? .14 : .05) * sin(t * (this.parado > 5 ? 8 : 4));
+    const abrindo = this.ocupado && !this.captando && !errado, fala = this.ocupado && this.captando && !errado, v = fala ? 1.12 + .03 * sin(t * 9) + .4 * (this.volume = mistura(this.volume || 0, this.ouvido.nivel || 0, .35)) : abrindo ? .9 : 1 + (this.parado > 5 ? .14 : .05) * sin(t * (this.parado > 5 ? 8 : 4));
     g.circulo(640, 616, 78 * v, '#FFFFFF'); g.circulo(640, 616, 68 * v, fala ? '#F2603E' : abrindo ? '#9FB0C6' : '#3FA0E8'); g.img('microfone', 640, 616 + 50 * v, v, v, 0, abrindo ? .6 : 1);
   }
 }

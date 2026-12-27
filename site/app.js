@@ -99,24 +99,65 @@ async function musica(n) {
 function calarMusica() { try { fundoSom?.s?.stop(); } catch { } fundoSom = null; }
 
 // ---------- microfone (só no "Fala, Kaleo!", só depois do toque) ----------
+// 1º o reconhecimento de voz do navegador, que sabe qual palavra foi dita. Se ele não responde neste aparelho,
+// o jogo ouve o microfone direto: percebe que a criança falou, sem saber o quê. Sem microfone, vira "fala e toca".
 const Fala = window.SpeechRecognition || window.webkitSpeechRecognition;
-let semVoz = !Fala, escuta = null;
+let semMicrofone = false, falaRuim = !Fala || !!navigator.standalone, falaBoa = guarda.ler('falaBoa', false), escuta = null;
 const ouvido = {
-  tem: () => !semVoz,
-  ouvir(captando, responder) {
-    calarMusica();
-    const f = escuta = new Fala(); let fim = false, frases = null;
-    const acabou = () => { if (fim) return; fim = true; clearTimeout(limite); escuta = null; try { f.abort(); } catch { } if (jogo) { musica(jogo.musica); responder(frases); } };
-    const limite = setTimeout(acabou, 10000);
-    f.lang = 'pt-BR'; f.maxAlternatives = 5; f.interimResults = true;
-    f.onaudiostart = () => { if (!fim) captando(); };
-    f.onresult = e => { const r = e.results[e.results.length - 1]; frases = [...r].map(a => a.transcript).filter(x => x.trim()); if (r.isFinal) acabou(); };
-    f.onerror = e => { if (['not-allowed', 'service-not-allowed', 'audio-capture', 'network', 'language-not-supported'].includes(e.error)) semVoz = true; acabou(); };     // sem microfone, o jogo vira "fala e toca"
-    f.onend = acabou;
-    try { f.start(); } catch { semVoz = true; acabou(); }
+  nivel: 0,
+  tem: () => !semMicrofone && !!(Fala || navigator.mediaDevices?.getUserMedia),
+  ouvir(captando, responder, serve) {
+    calarMusica(); ouvido.nivel = 0; const meu = jogo;
+    const fim = frases => { escuta = null; ouvido.nivel = 0; if (jogo !== meu) return; ctx?.resume(); musica(jogo.musica); responder(frases); };
+    if (falaRuim) return porVolume(captando, fim);
+    porPalavra(captando, serve, (frases, erro) => {
+      if (jogo !== meu) return fim(null);
+      if (frases) { if (!falaBoa) guarda.por('falaBoa', falaBoa = true); return fim(frases); }
+      if (falaBoa && (!erro || erro === 'no-speech')) return fim(null);       // aqui funciona: foi silêncio mesmo
+      if (!falaBoa) falaRuim = true;
+      porVolume(captando, fim);
+    });
   }
 };
-
+function porPalavra(captando, serve, fim) {
+  ctx?.suspend();                         // no iPhone, o som do jogo ligado deixa o reconhecimento surdo
+  const f = new Fala(); let acabou = false, frases = null, calou = 0;
+  const parar = erro => { if (acabou) return; acabou = true; clearTimeout(limite); clearTimeout(calou); try { f.abort(); } catch { } fim(frases, erro); };
+  const limite = setTimeout(parar, falaBoa ? 9000 : 5000); escuta = { abort: () => parar('aborted') };
+  f.lang = 'pt-BR'; f.maxAlternatives = 5; f.interimResults = true;
+  f.onstart = f.onaudiostart = () => { if (!acabou) captando(); };
+  f.onspeechstart = () => { ouvido.nivel = .6; }; f.onspeechend = () => { ouvido.nivel = 0; };
+  f.onresult = e => {
+    const l = [...e.results].flatMap(r => [...r].map(a => a.transcript)).filter(x => x.trim());
+    if (!l.length) return;                // o Android manda "final" vazio antes do resultado: seguir ouvindo
+    frases = l; clearTimeout(calou);
+    if (serve(l) || e.results[e.results.length - 1].isFinal) parar(); else calou = setTimeout(parar, 1500);      // o iPhone pode nunca mandar o "final"
+  };
+  f.onerror = e => parar(e.error); f.onend = () => parar();
+  try { f.start(); } catch { parar('start'); }
+}
+async function porVolume(captando, fim) {
+  let fluxo = null, fonte = null, tique = 0, acabou = false;
+  const parar = frases => { if (acabou) return; acabou = true; clearInterval(tique); try { fonte?.disconnect(); } catch { } fluxo?.getTracks().forEach(t => t.stop()); fim(frases); };
+  escuta = { abort: () => parar(null) };
+  try { fluxo = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+  catch { semMicrofone = true; return parar(null); }
+  if (acabou) return fluxo.getTracks().forEach(t => t.stop());
+  await Promise.race([ctx.resume(), new Promise(r => setTimeout(r, 800))]); if (acabou) return;
+  const a = ctx.createAnalyser(); a.fftSize = 1024; fonte = ctx.createMediaStreamSource(fluxo); fonte.connect(a);
+  const onda = new Uint8Array(1024), PASSO = 50; let tempo = 0, ruido = .006, falou = 0, quieto = 0;
+  captando();
+  tique = setInterval(() => {
+    a.getByteTimeDomainData(onda); let s = 0; for (const v of onda) s += ((v - 128) / 128) ** 2;
+    const forca = Math.sqrt(s / 1024), voz = forca > Math.max(.02, ruido * 2.5); tempo += PASSO;
+    if (!voz) ruido = Math.min(.05, ruido * .9 + forca * .1);
+    ouvido.nivel = Math.min(1, forca * 7);
+    if (tempo < 250) return;              // o estalo do microfone abrindo não conta
+    if (voz) { falou += PASSO; quieto = 0; } else quieto += PASSO;
+    if (falou >= 200 && (quieto >= 350 || falou >= 2000)) parar(true); else if (quieto >= 1500) falou = 0;
+    if (tempo > 9000) parar(null);
+  }, PASSO);
+}
 // ---------- jogos ----------
 let jogo = null, quadro = 0, medidas = null; const figuras = {};
 const x2 = tela.getContext('2d');
@@ -173,5 +214,6 @@ $('instalar-nao').onclick = () => { guarda.por('semConvite', true); $('instalar'
 // ---------- começo ----------
 if (history.state?.palco) history.replaceState(null, '');
 fetch('dados.json', { cache: 'no-cache' }).then(r => r.json()).then(d => { eps = d.episodios; trailer = d.trailer; }).catch(() => { }).then(() => { if (!modo) mostrarEpisodios(); });
+if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if (!modo) location.reload(); }, { once: true });     // versão nova entra na hora
 navigator.serviceWorker?.register('sw.js').catch(e => console.warn('sw', e.message));
-if (['localhost', '127.0.0.1'].includes(location.hostname)) window.teste = { g, criar, LISTA, get jogo() { return jogo; }, semVoz: v => { semVoz = v; } };
+if (['localhost', '127.0.0.1'].includes(location.hostname)) window.teste = { g, criar, LISTA, get jogo() { return jogo; }, semVoz: v => { semMicrofone = v; }, get voz() { return { semMicrofone, falaRuim, falaBoa }; } };
