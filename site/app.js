@@ -19,7 +19,7 @@ function mostrarEpisodios() {
   for (const t of [...new Set(eps.map(e => e.temporada))].sort((a, b) => b - a)) bloco('Temporada ' + t, eps.filter(e => e.temporada === t), 'grade');
   s.replaceChildren(...partes);
 }
-$('jogos').replaceChildren(el('h2', { textContent: 'Jogos' }), el('div', { className: 'grade' }, ...LISTA.map(j => cartao(`jogos/capas/${j.id}.jpg`, j.nome, j.ensina, () => abrirJogo(j.id)))));
+$('jogos').replaceChildren(el('h2', { textContent: 'Jogos' }), el('div', { className: 'grade' }, ...LISTA.map(j => cartao(`jogos/capas/${j.id}.jpg`, j.nome, j.ensina, () => abrirJogo(j.id)))), el('a', { className: 'teste', href: 'microfone.html', textContent: 'Testar o microfone' }));
 
 function aba(qual) {
   for (const a of ['episodios', 'jogos']) { $(a).hidden = a !== qual; $('aba-' + a).setAttribute('aria-pressed', a === qual); }
@@ -102,60 +102,77 @@ function calarMusica() { try { fundoSom?.s?.stop(); } catch { } fundoSom = null;
 // 1º o reconhecimento de voz do navegador, que sabe qual palavra foi dita. Se ele não responde neste aparelho,
 // o jogo ouve o microfone direto: percebe que a criança falou, sem saber o quê. Sem microfone, vira "fala e toca".
 const Fala = window.SpeechRecognition || window.webkitSpeechRecognition;
-let semMicrofone = false, falaRuim = !Fala || !!navigator.standalone, falaBoa = guarda.ler('falaBoa', false), escuta = null;
+const noIphone = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const iphoneSemSafari = noIphone && (!!navigator.brave || /CriOS|FxiOS|EdgiOS|OPT\/|Brave/.test(navigator.userAgent));      // no Brave do iPhone o reconhecimento trava (visto num iPhone 11)
+let semMicrofone = false, falaRuim = !Fala || !!navigator.standalone || iphoneSemSafari || Date.now() - guarda.ler('falaRuim', 0) < 7 * 864e5, falaBoa = guarda.ler('falaBoa', false), escuta = null, nadas = 0;
+const sessao = tipo => { try { if (navigator.audioSession) navigator.audioSession.type = tipo; } catch { } };       // só o Safari tem
 const ouvido = {
   nivel: 0,
+  desistir(preso) { if (preso) semMicrofone = true; escuta?.abort(); nadas = 0; },
   tem: () => !semMicrofone && !!(Fala || navigator.mediaDevices?.getUserMedia),
   ouvir(captando, responder, serve) {
     calarMusica(); ouvido.nivel = 0; const meu = jogo;
-    const fim = frases => { escuta = null; ouvido.nivel = 0; if (jogo !== meu) return; ctx?.resume(); musica(jogo.musica); responder(frases); };
-    if (falaRuim) return porVolume(captando, fim);
+    const fim = frases => {
+      escuta = null; ouvido.nivel = 0; sessao('auto'); if (jogo !== meu) return;
+      if (frases) nadas = 0; else if (++nadas >= 2) { nadas = 0; frases = true; }      // duas vezes sem ouvir: vale, a criança nunca fica presa
+      ctx?.resume(); musica(jogo.musica); responder(frases);
+    };
+    const direto = () => porVolume(captando, r => { if (r && Fala && (noIphone || !falaBoa)) guarda.por('falaRuim', Date.now()); fim(r); });     // deu certo assim: na próxima vez já começa assim
+    if (falaRuim) return direto();
     porPalavra(captando, serve, (frases, erro) => {
-      if (jogo !== meu) return fim(null);
+      if (jogo !== meu || erro === 'desisti') return fim(null);
       if (frases) { if (!falaBoa) guarda.por('falaBoa', falaBoa = true); return fim(frases); }
-      if (falaBoa && (!erro || erro === 'no-speech')) return fim(null);       // aqui funciona: foi silêncio mesmo
-      if (!falaBoa) falaRuim = true;
-      porVolume(captando, fim);
+      // no Safari do iPhone ele ouve uma vez e depois fica surdo: um silêncio já basta para trocar. Nos outros, se já funcionou, espera o segundo.
+      if (!noIphone && falaBoa && !nadas && (!erro || erro === 'no-speech')) return fim(null);
+      if (noIphone || !falaBoa) falaRuim = true;
+      direto();
     });
   }
 };
-function porPalavra(captando, serve, fim) {
-  ctx?.suspend();                         // no iPhone, o som do jogo ligado deixa o reconhecimento surdo
-  const f = new Fala(); let acabou = false, frases = null, calou = 0;
-  const parar = erro => { if (acabou) return; acabou = true; clearTimeout(limite); clearTimeout(calou); try { f.abort(); } catch { } fim(frases, erro); };
-  const limite = setTimeout(parar, falaBoa ? 9000 : 5000); escuta = { abort: () => parar('aborted') };
-  f.lang = 'pt-BR'; f.maxAlternatives = 5; f.interimResults = true;
+async function porPalavra(captando, serve, fim) {
+  let f = null, acabou = false, frases = null, calou = 0, solto = null;
+  const soltou = new Promise(r => { solto = r; });
+  const parar = async erro => {
+    if (acabou) return; acabou = true; clearTimeout(limite); clearTimeout(calou);
+    if (f) { try { f.abort(); } catch { } await Promise.race([soltou, new Promise(r => setTimeout(r, 400))]); }      // o microfone precisa ser solto antes de a música voltar
+    fim(frases, erro);
+  };
+  const limite = setTimeout(parar, falaBoa && !noIphone ? 9000 : 5500); escuta = { abort: () => parar('desisti') };
+  sessao('play-and-record'); await Promise.race([ctx?.suspend(), new Promise(r => setTimeout(r, 400))]);       // com o som do jogo ligado, o iPhone fica surdo
+  if (acabou) return;
+  f = new Fala(); f.lang = 'pt-BR'; f.maxAlternatives = 5; f.interimResults = true;
   f.onstart = f.onaudiostart = () => { if (!acabou) captando(); };
   f.onspeechstart = () => { ouvido.nivel = .6; }; f.onspeechend = () => { ouvido.nivel = 0; };
   f.onresult = e => {
-    const l = [...e.results].flatMap(r => [...r].map(a => a.transcript)).filter(x => x.trim());
+    if (acabou) return; const l = [...e.results].flatMap(r => [...r].map(a => a.transcript)).filter(x => x.trim());
     if (!l.length) return;                // o Android manda "final" vazio antes do resultado: seguir ouvindo
     frases = l; clearTimeout(calou);
     if (serve(l) || e.results[e.results.length - 1].isFinal) parar(); else calou = setTimeout(parar, 1500);      // o iPhone pode nunca mandar o "final"
   };
-  f.onerror = e => parar(e.error); f.onend = () => parar();
-  try { f.start(); } catch { parar('start'); }
-}
-async function porVolume(captando, fim) {
-  let fluxo = null, fonte = null, tique = 0, acabou = false;
+  f.onerror = e => parar(e.error); f.onend = () => { solto(); parar(); };
+  try { f.start(); } catch { solto(); parar('start'); }
+}async function porVolume(captando, fim) {
+  sessao('play-and-record'); let fluxo = null, fonte = null, tique = 0, acabou = false;
   const parar = frases => { if (acabou) return; acabou = true; clearInterval(tique); try { fonte?.disconnect(); } catch { } fluxo?.getTracks().forEach(t => t.stop()); fim(frases); };
   escuta = { abort: () => parar(null) };
-  try { fluxo = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
-  catch { semMicrofone = true; return parar(null); }
+  const abrir = () => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }), preso = setTimeout(() => { semMicrofone = true; parar(null); }, 12000);
+  try { fluxo = await abrir().catch(async e => { if (e.name === 'NotAllowedError') throw e; await new Promise(r => setTimeout(r, 700)); return abrir(); }); }
+  catch { semMicrofone = true; return parar(null); } finally { clearTimeout(preso); }
   if (acabou) return fluxo.getTracks().forEach(t => t.stop());
   await Promise.race([ctx.resume(), new Promise(r => setTimeout(r, 800))]); if (acabou) return;
   const a = ctx.createAnalyser(); a.fftSize = 1024; fonte = ctx.createMediaStreamSource(fluxo); fonte.connect(a);
+  const mudo = ctx.createGain(); mudo.gain.value = 0; a.connect(mudo).connect(ctx.destination);       // o Safari só mede o que está ligado na saída
   const onda = new Uint8Array(1024), PASSO = 50; let tempo = 0, ruido = .006, falou = 0, quieto = 0;
   captando();
   tique = setInterval(() => {
     a.getByteTimeDomainData(onda); let s = 0; for (const v of onda) s += ((v - 128) / 128) ** 2;
-    const forca = Math.sqrt(s / 1024), voz = forca > Math.max(.02, ruido * 2.5); tempo += PASSO;
+    const forca = Math.sqrt(s / 1024), voz = forca > Math.max(.012, ruido * 2.2); tempo += PASSO;
     if (!voz) ruido = Math.min(.05, ruido * .9 + forca * .1);
     ouvido.nivel = Math.min(1, forca * 7);
     if (tempo < 250) return;              // o estalo do microfone abrindo não conta
     if (voz) { falou += PASSO; quieto = 0; } else quieto += PASSO;
     if (falou >= 200 && (quieto >= 350 || falou >= 2000)) parar(true); else if (quieto >= 1500) falou = 0;
-    if (tempo > 9000) parar(null);
+    if (tempo > 8000) parar(null);
   }, PASSO);
 }
 // ---------- jogos ----------

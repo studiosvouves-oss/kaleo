@@ -213,14 +213,18 @@ class Palavras extends Jogo {
   constructor(som, ouvido) { super(som); this.ouvido = ouvido; }
   montar() { if (!this.rodada) { this.ordem = sorteio(Palavras.P, 10); this.vez = 0; } else this.vez++; this.trocar(); }
   trocar() { this.p = this.ordem[(this.vez + 10) % 10]; this.foi = 0; this.nada = this.errou = -9; this.erros = 0; this.tr = 0; }
+  toque(x, y) {      // microfone preso ou surdo: depois de 4 s, tocar de novo já vale
+    if (!this.festa && this.ouvindo && !this.foi && this.t - this.pediu > 4) { this.ouviu([this.p[1]]); return this.ouvido.desistir(!this.captando); }
+    super.toque(x, y);
+  }
   tocar(x) {
     if (x < 230 || x > 1050) { this.vez = (this.vez + (x > 640 ? 1 : 9)) % 10; this.som('move'); return this.trocar(); }
     if (!this.ouvido.tem()) return this.ouviu([this.p[1]]);
-    this.ocupado = true; this.captando = false; this.errou = -9; const p = this.p;
+    this.ocupado = true; this.captando = false; this.ouvindo = true; this.pediu = this.t; this.errou = -9; const p = this.p;
     this.ouvido.ouvir(() => { this.captando = true; }, frases => { if (this.p === p && !this.foi && !this.festa) this.ouviu(frases === true ? [p[1]] : frases); }, l => Palavras.vale(p, l));
   }
   ouviu(frases) {
-    this.parado = 0;
+    this.parado = 0; this.ouvindo = false;
     if (!frases || !frases.length) { this.ocupado = false; this.nada = this.t; return this.som('nao'); }
     this.acerto = Palavras.vale(this.p, frases);
     if (!this.acerto && ++this.erros < 3) { this.errou = this.t; this.ocupado = true; this.som('nao'); return this.depois(1.3, () => { this.ocupado = false; }); }
